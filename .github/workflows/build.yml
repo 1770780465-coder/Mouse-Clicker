@@ -33,10 +33,9 @@ jobs:
           $code = $LASTEXITCODE
           $testLog | ForEach-Object { Write-Host $_ }
           if ($code -ne 0) {
-            Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "### Test failure output (tail)" -Encoding utf8
-            Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value '```text' -Encoding utf8
-            Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value ($testLog | Select-Object -Last 80) -Encoding utf8
-            Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value '```' -Encoding utf8
+            $tail = ($testLog | Select-Object -Last 40) -join "`n"
+            $escaped = $tail.Replace("%", "%25").Replace("`r", "").Replace("`n", "%0A")
+            Write-Host "::error title=unittest failure::$escaped"
           }
           exit $code
 
