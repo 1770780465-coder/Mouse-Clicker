@@ -112,7 +112,7 @@ For every round, each step runs as **move → click × N → wait**, where *N* i
 
 ```bat
 pip install pyinstaller
-python -m PyInstaller --noconfirm --clean --onefile --windowed --name MouseClicker --icon app.ico --distpath dist --workpath build/work --specpath build mouse_clicker.py
+python -m PyInstaller --noconfirm --clean --onefile --windowed --name MouseClicker --icon app.ico mouse_clicker.py
 ```
 
 The output is `dist\MouseClicker.exe`. The included GitHub Actions workflow builds this automatically (see below).
