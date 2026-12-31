@@ -146,10 +146,25 @@ class EngineTests(unittest.TestCase):
         self.assertLess(duration, 1.5, "the 5 s wait after the very last click must be skipped")
 
     def test_click_gap_step_wait_and_loop_gap_are_applied(self) -> None:
+        # Drive the engine with a fake clock and event so the timing checks are
+        # exact and never depend on OS timer granularity (CI runners can wake a
+        # short wait one clock tick early).
+        now = [1000.0]
+        waits: list[float] = []
         times: list[float] = []
 
+        class FakeStop:
+            def is_set(self) -> bool:
+                return False
+
+            def wait(self, timeout: float | None = None) -> bool:
+                if timeout:
+                    waits.append(float(timeout))
+                    now[0] += float(timeout)
+                return False
+
         def click(x: int, y: int) -> bool:
-            times.append(time.monotonic())
+            times.append(now[0])
             return True
 
         plan = make_plan(
@@ -158,12 +173,17 @@ class EngineTests(unittest.TestCase):
             click_gap=0.03,
             loop_gap=0.05,
         )
-        result, _events, calls = self.run_plan(plan, click_fn=click)
+        events: list[dict] = []
+        result = mc.execute_plan(
+            plan, FakeStop(), events.append, click_fn=click, clock=lambda: now[0]
+        )
         self.assertEqual(result["outcome"], "completed")
-        self.assertEqual(calls, [(1, 1), (1, 1), (2, 2), (1, 1), (1, 1), (2, 2)])
-        self.assertGreaterEqual(times[1] - times[0], 0.024, "click gap inside a step")
-        self.assertGreaterEqual(times[2] - times[1], 0.016, "wait after step 1")
-        self.assertGreaterEqual(times[3] - times[2], 0.085, "step 2 wait + loop gap")
+        self.assertEqual(result["clicks"], 6)
+        self.assertEqual(len(times), 6)
+        gaps = [round(b - a, 6) for a, b in zip(times, times[1:])]
+        self.assertEqual(gaps, [0.03, 0.02, 0.1, 0.03, 0.02])
+        self.assertEqual([round(w, 6) for w in waits], [0.03, 0.02, 0.05, 0.05, 0.03, 0.02])
+        self.assertAlmostEqual(result["elapsed"], 0.2, places=6)
 
     def test_unlimited_plan_runs_until_stopped(self) -> None:
         stop = threading.Event()
@@ -284,9 +304,11 @@ class ElevationTests(unittest.TestCase):
             mc.sys.frozen = True
             mc.sys.executable = r"C:\Tools\MouseClicker.exe"
             exe, params, workdir = mc.relaunch_command()
-            self.assertEqual(exe, r"C:\Tools\MouseClicker.exe")
+            # Path.resolve() may normalise the drive-letter case on Windows, so
+            # compare case-insensitively (e.g. C:\Tools vs C:\tools).
+            self.assertEqual(exe.lower(), r"c:\tools\mouseclicker.exe")
             self.assertEqual(params, "")
-            self.assertEqual(workdir, r"C:\Tools")
+            self.assertEqual(workdir.lower(), r"c:\tools")
         finally:
             if had_frozen:
                 mc.sys.frozen = original_frozen
