@@ -25,9 +25,20 @@ jobs:
         run: python -m pip install --upgrade pip pyinstaller
 
       - name: Run tests
+        shell: pwsh
         env:
           PYTHONUTF8: "1"
-        run: python -m unittest test_mouse_clicker
+        run: |
+          $testLog = @(python -m unittest -v test_mouse_clicker 2>&1)
+          $code = $LASTEXITCODE
+          $testLog | ForEach-Object { Write-Host $_ }
+          if ($code -ne 0) {
+            Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "### Test failure output (tail)" -Encoding utf8
+            Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value '```text' -Encoding utf8
+            Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value ($testLog | Select-Object -Last 80) -Encoding utf8
+            Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value '```' -Encoding utf8
+          }
+          exit $code
 
       - name: Build EXE
         run: >
