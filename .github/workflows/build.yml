@@ -40,10 +40,19 @@ jobs:
           exit $code
 
       - name: Build EXE
-        run: >
-          python -m PyInstaller --noconfirm --clean --onefile --windowed
-          --name MouseClicker --icon app.ico
-          --distpath dist --workpath build/work --specpath build mouse_clicker.py
+        shell: pwsh
+        run: |
+          $buildLog = @(python -m PyInstaller --noconfirm --clean --onefile --windowed `
+            --name MouseClicker --icon app.ico `
+            --distpath dist --workpath build/work --specpath build mouse_clicker.py 2>&1)
+          $code = $LASTEXITCODE
+          $buildLog | ForEach-Object { Write-Host $_ }
+          if ($code -ne 0) {
+            $tail = ($buildLog | Select-Object -Last 30) -join "`n"
+            $escaped = $tail.Replace("%", "%25").Replace("`r", "").Replace("`n", "%0A")
+            Write-Host "::error title=PyInstaller failure::$escaped"
+          }
+          exit $code
 
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
